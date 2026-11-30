@@ -1,0 +1,299 @@
+# Tech Challenge — Fase 3
+
+[![CI](https://github.com/juliomj/FIAP-tech-challenge-fase-3/actions/workflows/ci.yml/badge.svg)](https://github.com/juliomj/FIAP-tech-challenge-fase-3/actions/workflows/ci.yml)
+
+## Etapa 1 — Fundação, arquitetura, API e CI
+
+Base de uma API de classificação de urgência de laudos em `normal`, `atencao` e
+`urgente`. Esta entrega estabelece a organização do projeto e o contrato para a
+integração do modelo nas próximas etapas.
+
+**A resposta atual é provisória:** o endpoint sempre retorna `normal`,
+`provisorio: true`, `versao_modelo: "placeholder-v1"` e `confianca: null`,
+independentemente do texto. Essa saída apenas valida a integração e não representa
+avaliação do laudo. Os exemplos e testes usam textos sintéticos.
+
+## Execução local
+
+Pré-requisitos: Git e Python **3.11**. Docker Engine/Desktop com containers Linux
+e Docker Compose v2 são necessários apenas para a execução em container.
+
+```bash
+git clone https://github.com/juliomj/FIAP-tech-challenge-fase-3.git
+cd FIAP-tech-challenge-fase-3
+python -m venv .venv
+```
+
+Ative o ambiente no PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+No Linux/macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+Se a ativação for bloqueada no Windows, use `.\.venv\Scripts\python.exe` no lugar
+de `python` nos comandos seguintes. Caso seu executável seja `python3` ou `py -3.11`,
+use-o para criar o ambiente virtual.
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pip check
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+O `--reload` é apenas para desenvolvimento. Não é necessário fornecer credenciais,
+baixar um modelo ou configurar banco de dados. As versões de execução e
+desenvolvimento estão fixadas em `requirements.txt` e `requirements-dev.txt`.
+
+| Recurso | Endereço |
+| --- | --- |
+| Swagger UI | <http://127.0.0.1:8000/docs> |
+| OpenAPI | <http://127.0.0.1:8000/openapi.json> |
+| Saúde do processo | <http://127.0.0.1:8000/health> |
+| Inferência | `POST http://127.0.0.1:8000/v1/predict` |
+
+Exemplo no PowerShell:
+
+```powershell
+$payload = @{ texto = 'Laudo sintetico para teste de integracao.' } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/v1/predict' -ContentType 'application/json; charset=utf-8' -Body $payload
+```
+
+Exemplo com cURL no Linux/macOS:
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/predict \
+  -H 'Content-Type: application/json' \
+  -d '{"texto":"Laudo sintético para teste de integração."}'
+```
+
+## Contrato da API
+
+Entrada JSON com um único campo obrigatório, `texto`: string de **1 a 20.000
+caracteres**, contando após remover espaços nas extremidades. Tipos diferentes de
+string, textos vazios e campos extras são rejeitados com HTTP `422`.
+
+Resposta HTTP `200`:
+
+```json
+{
+  "classificacao": "normal",
+  "provisorio": true,
+  "versao_modelo": "placeholder-v1",
+  "confianca": null,
+  "mensagem": "Resposta provisória para teste de integração. Não utilizar para decisão clínica."
+}
+```
+
+| Campo | Contrato |
+| --- | --- |
+| `classificacao` | Enum: `normal`, `atencao`, `urgente`; sem acento no JSON |
+| `provisorio` | Booleano; identifica explicitamente o simulador |
+| `versao_modelo` | Identificador não vazio da implementação/artefato |
+| `confianca` | Número entre 0 e 1 ou `null`; não inventar probabilidades |
+| `mensagem` | Texto não vazio explicando a saída |
+
+As três classes são rótulos do contrato. A definição operacional e os critérios
+clínicos de cada classe deverão ser documentados junto ao conjunto de dados e ao
+modelo na etapa 2. O simulador não define critérios clínicos.
+
+O contrato detalhado, os erros `422`/`500` e as regras de compatibilidade estão em
+[docs/contrato-api.md](docs/contrato-api.md). Falhas internas retornam uma mensagem
+genérica; erros de validação não devolvem o conteúdo do laudo.
+
+## Execução em Docker
+
+```bash
+docker compose up --build -d
+docker compose ps
+docker compose logs api
+```
+
+A porta interna é **8000**, publicada por padrão apenas em `127.0.0.1:8000`.
+Para mudar a porta externa, copie `.env.example` para `.env` e altere `PORT`.
+O `.env` é lido pelo Compose; não configura automaticamente o Uvicorn local.
+
+```bash
+docker compose down
+```
+
+Alternativa sem Compose:
+
+```bash
+docker build -t laudos-api:etapa1 .
+docker run --rm --name laudos-api -p 127.0.0.1:8000:8000 laudos-api:etapa1
+```
+
+A imagem usa Python 3.11, dependências de execução, usuário sem privilégios e
+`HEALTHCHECK` em `/health`. O Compose também aplica sistema de arquivos somente
+leitura, `/tmp` temporário e `no-new-privileges`. O serviço usa um worker;
+dimensionamento do modelo será medido quando o artefato real estiver disponível.
+
+## Estrutura e padrões
+
+```text
+app/
+  __init__.py         # versão da aplicação
+  main.py             # rotas, dependências e tratamento de erros
+  schemas.py          # contrato de entrada, saída e classes
+  predictor.py        # interface e implementação provisória
+tests/
+  conftest.py          # aplicação e cliente de teste isolados
+  test_api.py          # contrato, validações, erros e substituição do predictor
+scripts/
+  benchmark.py        # medição HTTP reproduzível, com amostras brutas
+  smoke.py            # verificação de API em execução
+docs/
+  contrato-api.md
+  handoff-etapa-2.md
+  latencia-inicial.md
+  benchmarks/         # evidências de medição
+.github/
+  workflows/ci.yml
+  pull_request_template.md
+Dockerfile
+compose.yaml
+requirements.txt
+requirements-dev.txt
+pyproject.toml
+.env.example
+```
+
+Rotas cuidam do HTTP; schemas validam o contrato; o predictor concentra a
+inferência. Código em Python 3.11, formatação e lint via Ruff. Não versionar `.env`,
+laudos reais, ambientes virtuais, datasets ou artefatos grandes de modelo.
+
+## Arquitetura proposta em AWS
+
+**Decisão:** API síncrona em containers no **Amazon ECS com AWS Fargate**,
+atrás de um **Application Load Balancer (ALB)**. A arquitetura abaixo é uma
+proposta para implantação futura; esta etapa não provisiona recursos na nuvem.
+
+Premissas: envio de um laudo por requisição, retorno imediato ao sistema chamador,
+modelo inicialmente executável em CPU e tráfego ainda desconhecido. O tamanho do
+modelo, o volume, o orçamento e o SLO de latência precisam ser medidos/definidos
+antes do dimensionamento. Não se assume garantia clínica ou de desempenho.
+
+```mermaid
+flowchart LR
+    C[Cliente autorizado] -->|HTTPS 443 / JSON| ALB[Application Load Balancer]
+    ALB -->|HTTP 8000 /v1/predict| API[FastAPI no ECS Fargate\nsub-redes privadas em 2 AZs]
+    API -->|chamada Python em memória| M[Predictor / modelo carregado]
+    M -->|classificação| API
+    API -->|JSON| ALB
+    ALB -->|HTTPS| C
+    ECR[Amazon ECR] -. imagem versionada .-> API
+    S3[S3 privado: artefatos versionados] -. carga na inicialização futura .-> M
+    API -->|métricas e logs técnicos| CW[Amazon CloudWatch]
+```
+
+1. Um cliente autorizado envia o texto por HTTPS. Em produção, autenticação e
+   autorização deverão ser acrescentadas; a API didática atual não as implementa.
+2. O ALB termina TLS e encaminha a requisição à tarefa saudável na porta 8000.
+   Security groups restringem a entrada nas tarefas ao ALB.
+3. O FastAPI valida o JSON e chama o predictor no mesmo processo. O modelo real
+   deverá ser carregado uma vez por processo, com readiness condicionado à carga.
+4. A classificação volta na mesma conexão HTTP. Laudos não são persistidos nesta
+   versão. Uma tarefa não depende de estado de sessão da outra.
+5. Imagens ficam no ECR. Artefatos futuros podem ficar em S3 privado, com versão e
+   checksum fixados na implantação; a identidade da tarefa concede apenas a leitura
+   necessária. Logs registram estado técnico, sem corpo de laudos.
+
+O ECS admite serviços Fargate atrás de ALB e substitui tarefas consideradas
+não saudáveis. A implantação deverá configurar explicitamente os health checks na
+definição da tarefa e no target group; o `HEALTHCHECK` local não substitui essa
+configuração. [Serviços ECS](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_services.html),
+[balanceamento](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-load-balancing.html),
+[health check](https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_HealthCheck.html).
+
+| Critério | Escolha e consequência |
+| --- | --- |
+| Latência | Tarefas aquecidas e modelo em memória; carregar artefato no startup evita download por requisição. O desempenho real depende do modelo. |
+| Escalabilidade | API sem estado permite aumentar tarefas. Proposta inicial: políticas por CPU/memória e ajuste após teste de carga. |
+| Disponibilidade | Proposta de produção: ao menos duas tarefas distribuídas em duas zonas, health checks e substituição automática. Não há disponibilidade garantida medida nesta entrega. |
+| Custo | Fargate e ALB têm custo recorrente; incluir ECR, S3, logs, tráfego e egress das sub-redes privadas (NAT ou endpoints VPC) no orçamento. Laboratório local evita esse gasto. |
+| Simplicidade | O mesmo container atende ao desenvolvimento e à proposta de nuvem; elimina administração de hosts e cluster Kubernetes. |
+| Limitação | Modelo que exigir GPU ou recursos incompatíveis deverá motivar nova decisão sobre hospedagem e capacidade. |
+
+O ECS Service Auto Scaling usa Application Auto Scaling e pode considerar métricas
+de CPU/memória do CloudWatch. As metas exatas e os limites serão definidos após a
+medição do modelo. [Documentação de auto scaling](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-auto-scaling.html).
+
+### Real-time versus batch
+
+| Aspecto | Real-time (escolhido) | Batch (alternativa futura) |
+| --- | --- | --- |
+| Uso | Um laudo com resposta imediata para o cliente | Reclassificar histórico ou processar grandes conjuntos |
+| Fluxo | HTTP → API → predictor → resposta | S3/fila → worker → resultado persistido |
+| Espera | Uma requisição, limitada por processamento e rede | Inclui fila, agendamento e processamento |
+| Escala | Número de tarefas e capacidade por requisição | Workers por volume pendente; permite agrupar entradas |
+| Custo | Capacidade aquecida para reduzir espera | Execução sob demanda pode aproveitar lotes e tolerância à espera |
+| Complexidade | Contrato síncrono simples | Exige job ID, status, retries, idempotência e armazenamento de resultados |
+
+O requisito de receber um texto e responder com uma classe favorece **real-time**.
+Batch é adequado para avaliação offline e reprocessamento, mas não substitui o
+endpoint desta etapa. Se necessário no futuro, um worker poderá reutilizar o mesmo
+predictor, mantendo o contrato HTTP existente. Não há fila ou pipeline batch
+implementado nesta entrega.
+
+Fargate foi escolhido por acomodar o container e a evolução do modelo sem definir
+agora uma plataforma de serving adicional. Lambda e serviços gerenciados de ML
+permanecem alternativas a reavaliar com os requisitos reais; uma VM exigiria mais
+administração. Não foram contratados serviços nem executado deploy.
+
+## Testes e integração contínua
+
+```bash
+python -m ruff check .
+python -m ruff format --check .
+python -m pytest
+```
+
+Os testes cobrem contrato provisório, limites do texto, tipos inválidos, JSON
+malformado, campos extras, falhas do predictor, Swagger/OpenAPI e integração de um
+predictor fictício com cada uma das três classes. A cobertura mínima de `app/` é
+90%; novos testes em `tests/` entram automaticamente na suíte.
+
+O [workflow CI](.github/workflows/ci.yml) roda em **push**, **Pull Request** e
+disparo manual. O primeiro job instala dependências, verifica compatibilidade,
+executa Ruff, formatação e pytest. Se passar, o segundo valida Compose, constrói a
+imagem, inicia um container, executa smoke test e mede a latência provisória.
+Cobertura e medições ficam nos artefatos do run. Não existe deploy no pipeline.
+
+Para conferir uma API já iniciada:
+
+```bash
+python scripts/smoke.py
+```
+
+### Branches e Pull Requests
+
+`main` é a branch principal. Cada etapa usa uma branch curta, como
+`feat/etapa-1-fundacao`, com commits focados (`feat:`, `test:`, `ci:`, `docs:`).
+Abra PR para `main`, aguarde os dois jobs e revise contrato/documentação antes de
+incorporar. Preserve o histórico com merge commit ou use a política acordada pelo grupo.
+
+Configuração recomendada no GitHub: proteger `main`, exigir PR e os checks
+`Lint e testes` e `Docker e medição da infraestrutura`; exigir aprovação de um colega
+quando o grupo tiver revisores disponíveis. Essa proteção é uma configuração do
+repositório, não algo aplicado pelo YAML. O fluxo é detalhado no handoff.
+
+## Medição inicial e passagem para a próxima etapa
+
+A metodologia, os resultados observados e suas limitações estão em
+[docs/latencia-inicial.md](docs/latencia-inicial.md). Esta medição avalia a API com
+resposta provisória e **não é a baseline oficial do modelo**; a baseline será
+estabelecida na etapa 5 com o modelo real.
+
+O integrante da etapa 2 deve começar por
+[docs/handoff-etapa-2.md](docs/handoff-etapa-2.md) e integrar o modelo em
+`app/predictor.py`, preservando `app/schemas.py`, as rotas e a aplicação existente.
+
+Referências de implementação:
+[FastAPI em containers](https://fastapi.tiangolo.com/deployment/docker/) e
+[tratamento de erros](https://fastapi.tiangolo.com/tutorial/handling-errors/).
