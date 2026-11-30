@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint e testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: 'requirements*.txt'
+      - name: Instalar dependências
+        run: python -m pip install -r requirements-dev.txt
+      - name: Conferir dependências
+        run: python -m pip check
+      - name: Lint
+        run: python -m ruff check .
+      - name: Formatação
+        run: python -m ruff format --check .
+      - name: Testes e cobertura
+        run: python -m pytest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: ignore
+
+  docker:
+    name: Docker e medição da infraestrutura
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: 'requirements*.txt'
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Validar Compose e construir imagem
+        run: |
+          docker compose config --quiet
+          docker build -t laudos-api:ci .
+      - name: Executar container
+        run: >-
+          docker run -d --name laudos-api-ci --read-only --tmpfs /tmp
+          --security-opt no-new-privileges:true -p 127.0.0.1:8000:8000 laudos-api:ci
+      - name: Validar API no container
+        run: python scripts/smoke.py
+      - name: Registrar ambiente e latência provisória
+        run: |
+          mkdir -p docs/benchmarks
+          docker version > docs/benchmarks/docker-ci-environment.txt
+          docker image inspect laudos-api:ci >> docs/benchmarks/docker-ci-environment.txt
+          lscpu >> docs/benchmarks/docker-ci-environment.txt
+          free -m >> docs/benchmarks/docker-ci-environment.txt
+          python scripts/benchmark.py --environment "GitHub Actions ubuntu-latest; Docker; 1 worker; host compartilhado; detalhes no artefato" --output docs/benchmarks/docker-ci.json
+      - name: Logs e encerramento
+        if: always()
+        run: |
+          docker logs laudos-api-ci || true
+          docker rm -f laudos-api-ci || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: infrastructure-latency
+          path: docs/benchmarks/docker-ci*
+          if-no-files-found: ignore

@@ -14,6 +14,10 @@ from app.schemas import ErrorResponse, HealthResponse, PredictRequest, PredictRe
 logger = logging.getLogger(__name__)
 
 
+class InferenceError(Exception):
+    """Falha controlada, sem texto clínico na exceção HTTP."""
+
+
 def create_app() -> FastAPI:
     application = FastAPI(
         title="Classificação de urgência de laudos",
@@ -34,10 +38,8 @@ def create_app() -> FastAPI:
         error = ErrorResponse(detail="Entrada inválida.", errors=issues)
         return JSONResponse(status_code=422, content=error.model_dump())
 
-    @application.exception_handler(Exception)
-    async def internal_error(request: Request, exc: Exception) -> JSONResponse:
-        # Não registrar corpo, texto de exceções do modelo ou dados do paciente.
-        logger.error("Falha interna de inferência: %s", type(exc).__name__)
+    @application.exception_handler(InferenceError)
+    async def internal_error(request: Request, exc: InferenceError) -> JSONResponse:
         error = ErrorResponse(detail="Erro interno ao processar a solicitação.")
         return JSONResponse(status_code=500, content=error.model_dump())
 
@@ -60,7 +62,12 @@ def create_app() -> FastAPI:
         predictor: Annotated[Predictor, Depends(get_predictor)],
     ) -> PredictResponse:
         # Rota síncrona: o FastAPI a executa fora do event loop.
-        return predictor.predict(payload.texto)
+        try:
+            return PredictResponse.model_validate(predictor.predict(payload.texto))
+        except Exception as exc:
+            # Tratar aqui evita que o servidor registre o traceback com texto clínico.
+            logger.error("Falha interna de inferência: %s", type(exc).__name__)
+            raise InferenceError from None
 
     return application
 

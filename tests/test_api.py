@@ -120,3 +120,16 @@ def test_swagger_and_openapi_contract(client):
     assert operation["responses"]["422"]["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/ErrorResponse"
     }
+
+
+def test_invalid_model_output_returns_safe_error(application, client, caplog):
+    class InvalidModel:
+        def predict(self, texto):
+            return {"classificacao": "rotulo_invalido", "mensagem": texto}
+
+    application.dependency_overrides[get_predictor] = lambda: InvalidModel()
+    response = client.post("/v1/predict", json={"texto": "DADO_SENSIVEL"})
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Erro interno ao processar a solicitação.", "errors": []}
+    assert "DADO_SENSIVEL" not in response.text
+    assert "DADO_SENSIVEL" not in caplog.text
