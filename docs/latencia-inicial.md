@@ -51,8 +51,36 @@ valida saúde/Swagger/contrato e executa a mesma medição. O artefato
 `infrastructure-latency` contém `docker-ci.json` com amostras e
 `docker-ci-environment.txt` com versões Docker, imagem, CPU e memória do runner.
 
-O host local desta entrega não possui Docker instalado. A execução Linux em
-container será evidenciada pelo run do CI e registrada aqui após sua conclusão.
+Execução validada em **30/11/2026, 11:39:14 (America/Sao_Paulo)** no
+[run 46441176546](https://github.com/juliomj/FIAP-tech-challenge-fase-3/actions/runs/46441176546),
+com todos os jobs concluídos com sucesso. Foram validados build, inicialização,
+Swagger, contrato e rejeição de entrada inválida dentro do container.
+
+As [amostras brutas](benchmarks/docker-ci.json) e os
+[detalhes do ambiente](benchmarks/docker-ci-environment.txt) foram preservados no
+repositório, pois os artefatos do Actions expiram. O código medido é o mesmo commit
+da execução local. Runner Ubuntu 26.04.1, 4 CPUs lógicas, processador identificado
+como AMD EPYC 9V45 e 15.983 MiB de memória total no host. Cliente Python 3.11.18;
+API em container Linux a partir de `python:3.11-slim-bookworm`, um worker e
+access logs habilitados. Não foram impostos limites adicionais de CPU/RAM ao
+container. O cliente acessou a porta publicada em loopback no mesmo runner.
+
+| Indicador | Docker no CI |
+| --- | ---: |
+| Requisições medidas | 200 |
+| Sucessos | 200 |
+| Falhas | 0 |
+| Mínimo | 0,7521 ms |
+| Média | 0,8827 ms |
+| p50 | 0,8857 ms |
+| p95 | 1,0112 ms |
+| p99 | 1,0713 ms |
+| Máximo | 1,4912 ms |
+
+O host Windows local desta entrega não possui Docker instalado; a validação do
+container foi executada no runner Linux. A rodada Windows usou access logs
+desabilitados. Como sistema, hardware e logging diferem, a diferença entre as
+duas tabelas não quantifica overhead de Docker.
 
 ## Como reproduzir
 
