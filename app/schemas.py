@@ -36,7 +36,7 @@ class PredictResponse(BaseModel):
     )
     versao_modelo: str = Field(min_length=1)
     confianca: float | None = Field(
-        ge=0, le=1, description="Probabilidade calibrada, quando disponível; null no simulador."
+        ge=0, le=1, description="Probabilidade calibrada, quando disponível; null caso contrário."
     )
     mensagem: str = Field(min_length=1)
 
@@ -55,3 +55,8 @@ class ErrorResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     version: str
+
+
+class ReadinessResponse(BaseModel):
+    status: str
+    versao_modelo: str | None = None
