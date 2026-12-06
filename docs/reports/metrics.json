@@ -1,0 +1,176 @@
+{
+  "baseline": {
+    "label_macro_f1": 0.08802083333333334,
+    "urgency_macro_f1": 0.1467013888888889
+  },
+  "cv": [
+    {
+      "best_params": "{\"clf__estimator__C\": 0.5}",
+      "cv_f1_macro_mean": 0.7568276706576282,
+      "cv_f1_macro_std": 0.006619860727664027,
+      "model": "linear_svc_calibrated"
+    },
+    {
+      "best_params": "{\"clf__C\": 10}",
+      "cv_f1_macro_mean": 0.7520685693906873,
+      "cv_f1_macro_std": 0.005002705255664344,
+      "model": "logistic_regression"
+    },
+    {
+      "best_params": "{\"clf__alpha\": 0.3}",
+      "cv_f1_macro_mean": 0.7368531001840616,
+      "cv_f1_macro_std": 0.009073077605362028,
+      "model": "complement_nb"
+    }
+  ],
+  "test": {
+    "label": {
+      "classes": [
+        "neoplasms",
+        "digestive system diseases",
+        "nervous system diseases",
+        "cardiovascular diseases",
+        "general pathological conditions"
+      ],
+      "confusion_matrix": [
+        [
+          393,
+          9,
+          9,
+          4,
+          50
+        ],
+        [
+          14,
+          116,
+          4,
+          3,
+          24
+        ],
+        [
+          11,
+          1,
+          164,
+          10,
+          55
+        ],
+        [
+          6,
+          4,
+          9,
+          354,
+          50
+        ],
+        [
+          38,
+          17,
+          33,
+          44,
+          375
+        ]
+      ],
+      "report": {
+        "accuracy": 0.780189204229271,
+        "cardiovascular diseases": {
+          "f1-score": 0.8448687350835322,
+          "precision": 0.8530120481927711,
+          "recall": 0.8368794326241135,
+          "support": 423.0
+        },
+        "digestive system diseases": {
+          "f1-score": 0.7532467532467533,
+          "precision": 0.7891156462585034,
+          "recall": 0.7204968944099379,
+          "support": 161.0
+        },
+        "general pathological conditions": {
+          "f1-score": 0.706880301602262,
+          "precision": 0.6768953068592057,
+          "recall": 0.7396449704142012,
+          "support": 507.0
+        },
+        "macro avg": {
+          "f1-score": 0.7731871416645733,
+          "precision": 0.7837061598896831,
+          "recall": 0.7645361026164073,
+          "support": 1797.0
+        },
+        "neoplasms": {
+          "f1-score": 0.8478964401294499,
+          "precision": 0.8506493506493507,
+          "recall": 0.8451612903225807,
+          "support": 465.0
+        },
+        "nervous system diseases": {
+          "f1-score": 0.7130434782608696,
+          "precision": 0.7488584474885844,
+          "recall": 0.6804979253112033,
+          "support": 241.0
+        },
+        "weighted avg": {
+          "f1-score": 0.7808324084844029,
+          "precision": 0.7830186254354343,
+          "recall": 0.780189204229271,
+          "support": 1797.0
+        }
+      }
+    },
+    "urgency": {
+      "classes": [
+        "normal",
+        "atencao",
+        "urgente"
+      ],
+      "confusion_matrix": [
+        [
+          375,
+          50,
+          82
+        ],
+        [
+          79,
+          285,
+          38
+        ],
+        [
+          100,
+          31,
+          757
+        ]
+      ],
+      "report": {
+        "accuracy": 0.7885364496382861,
+        "atencao": {
+          "f1-score": 0.7421875,
+          "precision": 0.7786885245901639,
+          "recall": 0.7089552238805971,
+          "support": 402.0
+        },
+        "macro avg": {
+          "f1-score": 0.7689527232914055,
+          "precision": 0.7729179096089309,
+          "recall": 0.7670258905907587,
+          "support": 1797.0
+        },
+        "normal": {
+          "f1-score": 0.706880301602262,
+          "precision": 0.6768953068592057,
+          "recall": 0.7396449704142012,
+          "support": 507.0
+        },
+        "urgente": {
+          "f1-score": 0.8577903682719547,
+          "precision": 0.863169897377423,
+          "recall": 0.8524774774774775,
+          "support": 888.0
+        },
+        "weighted avg": {
+          "f1-score": 0.7893519949570632,
+          "precision": 0.7917159578931635,
+          "recall": 0.7885364496382861,
+          "support": 1797.0
+        }
+      }
+    }
+  }
+}

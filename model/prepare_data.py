@@ -6,10 +6,11 @@ import re
 import unicodedata
 from pathlib import Path
 
-import joblib
 import pandas as pd
-from config import (
+
+from model.config import (
     CLEAN_COL,
+    CLEANING_STEPS,
     KAGGLE_DATASET,
     LABEL_COL,
     LABELS_CLEAN_FILE,
@@ -25,13 +26,10 @@ from config import (
     TEST_CLEAN_FILE,
     TEST_FILE,
     TEXT_COL,
-    TFIDF_PARAMS,
     TRAIN_CLEAN_FILE,
     TRAIN_FILE,
     VALID_LABELS,
-    VECTORIZER_FILE,
 )
-from sklearn.feature_extraction.text import TfidfVectorizer
 
 
 class SchemaValidationError(ValueError):
@@ -116,29 +114,43 @@ def load_raw(raw_dir: Path = RAW_DIR) -> tuple[pd.DataFrame, pd.DataFrame, pd.Da
     return train, test, labels
 
 
-_URL = re.compile(r"https?://\S+|www\.\S+")
-_TAG = re.compile(r"<[^>]+>")
-_EMAIL = re.compile(r"\S+@\S+\.\S+")
-# Remove só números puros; preserva termos como p53, il-6, 5-fu, covid-19.
-_PURE_NUMBER = re.compile(r"(?<![\w-])\d+(?:[.,]\d+)*(?![\w-])")
-_NON_WORD = re.compile(r"[^a-z0-9\-\s]")
-_LOOSE_HYPHEN = re.compile(r"(?<!\w)-+|-+(?!\w)")
-_SPACES = re.compile(r"\s+")
+def _compile_steps(steps) -> tuple:
+    compiled = []
+    for step in steps:
+        op = step["op"]
+        pattern = re.compile(step["pattern"]) if op == "sub" else None
+        compiled.append((op, pattern, step.get("repl")))
+    return tuple(compiled)
+
+
+_STEPS = _compile_steps(CLEANING_STEPS)
 
 
 def clean_text(text: str) -> str:
-    """Normaliza um resumo para modelos clássicos de NLP (sem stopwords/stemming)."""
-    s = html.unescape(text)
-    s = unicodedata.normalize("NFKD", s)
-    s = "".join(c for c in s if not unicodedata.combining(c))
-    s = s.lower()
-    s = _URL.sub(" ", s)
-    s = _EMAIL.sub(" ", s)
-    s = _TAG.sub(" ", s)
-    s = _PURE_NUMBER.sub(" ", s)
-    s = _NON_WORD.sub(" ", s)
-    s = _LOOSE_HYPHEN.sub(" ", s)
-    return _SPACES.sub(" ", s).strip()
+    """Normaliza um resumo para modelos clássicos de NLP (sem stopwords/stemming).
+
+    Interpreta `CLEANING_STEPS`, o mesmo conjunto de passos embutido no artefato
+    do modelo, o que garante a mesma limpeza no treino e na inferência.
+    """
+    for op, pattern, repl in _STEPS:
+        if op == "html_unescape":
+            text = html.unescape(text)
+        elif op == "strip_accents":
+            decomposed = unicodedata.normalize("NFKD", text)
+            text = "".join(c for c in decomposed if not unicodedata.combining(c))
+        elif op == "lower":
+            text = text.lower()
+        elif op == "sub":
+            text = pattern.sub(repl, text)
+        elif op == "strip":
+            text = text.strip()
+        else:
+            raise ValueError(f"operação de limpeza desconhecida: {op}")
+    return text
+
+
+def clean_texts(texts) -> list[str]:
+    return [clean_text(t) for t in texts]
 
 
 def prepare_split(df: pd.DataFrame, name: str) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -203,23 +215,12 @@ def prepare_data(
     rejected["train_label"] = rejected["train_label"].astype("Int64")
 
     print(f"train: {len(train_raw)} -> {len(train)} | test: {len(test_raw)} -> {len(test)}")
-    print(rejected.groupby(["split", "reason"]).size().to_string())
+    if not rejected.empty:
+        print(rejected.groupby(["split", "reason"]).size().to_string())
     return train, test, labels, rejected
 
 
-def build_vectorizer() -> TfidfVectorizer:
-    return TfidfVectorizer(**TFIDF_PARAMS)
-
-
-def vectorize(train: pd.DataFrame, test: pd.DataFrame):
-    """Ajusta o TF-IDF só no treino e transforma treino e teste."""
-    vec = build_vectorizer()
-    X_train = vec.fit_transform(train[CLEAN_COL])
-    X_test = vec.transform(test[CLEAN_COL])
-    return vec, X_train, X_test
-
-
-def _atomic_write(path: Path, writer) -> None:
+def atomic_write(path: Path, writer) -> None:
     """Escreve em arquivo temporário e substitui o destino, evitando arquivos parciais."""
     tmp = path.with_name(path.name + ".tmp")
     writer(tmp)
@@ -231,31 +232,28 @@ def save_processed(
     test: pd.DataFrame,
     labels: pd.DataFrame,
     rejected: pd.DataFrame,
-    vectorizer: TfidfVectorizer,
     processed_dir: Path = PROCESSED_DIR,
 ) -> Path:
     processed_dir = Path(processed_dir)
     processed_dir.mkdir(parents=True, exist_ok=True)
 
-    _atomic_write(processed_dir / TRAIN_CLEAN_FILE, lambda p: train.to_csv(p, index=False))
-    _atomic_write(processed_dir / TEST_CLEAN_FILE, lambda p: test.to_csv(p, index=False))
-    _atomic_write(processed_dir / LABELS_CLEAN_FILE, lambda p: labels.to_csv(p, index=False))
-    _atomic_write(processed_dir / REJECTED_FILE, lambda p: rejected.to_csv(p, index=False))
-    _atomic_write(processed_dir / VECTORIZER_FILE, lambda p: joblib.dump(vectorizer, p))
+    atomic_write(processed_dir / TRAIN_CLEAN_FILE, lambda p: train.to_csv(p, index=False))
+    atomic_write(processed_dir / TEST_CLEAN_FILE, lambda p: test.to_csv(p, index=False))
+    atomic_write(processed_dir / LABELS_CLEAN_FILE, lambda p: labels.to_csv(p, index=False))
+    atomic_write(processed_dir / REJECTED_FILE, lambda p: rejected.to_csv(p, index=False))
     return processed_dir
 
 
 def run_pipeline(raw_dir: Path = RAW_DIR, processed_dir: Path = PROCESSED_DIR):
-    """Download (se necessário), validação, limpeza, vetorização e gravação.
+    """Download (se necessário), validação, limpeza e gravação em `processed_dir`.
 
     Idempotente: reexecutar com os mesmos dados de entrada produz os mesmos
     arquivos em `processed_dir`.
     """
     download_dataset(raw_dir)
     train, test, labels, rejected = prepare_data(raw_dir)
-    vec, X_train, X_test = vectorize(train, test)
-    save_processed(train, test, labels, rejected, vec, processed_dir)
-    return train, test, labels, rejected, vec, X_train, X_test
+    save_processed(train, test, labels, rejected, processed_dir)
+    return train, test, labels, rejected
 
 
 if __name__ == "__main__":
