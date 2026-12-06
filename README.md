@@ -72,6 +72,90 @@ curl -X POST http://127.0.0.1:8000/v1/predict \
   -d '{"texto":"Laudo sintético para teste de integração."}'
 ```
 
+## Dataset
+
+O **Medical Abstracts TC Corpus** reúne 14.438 resumos (abstracts) de artigos
+médicos em inglês, cada um anotado com uma de 5 categorias de condições
+clínicas. O corpus é distribuído com divisão oficial em treino (11.550) e
+teste (2.888). Cada registro tem apenas duas colunas: `condition_label`
+(inteiro de 1 a 5) e `medical_abstract` (texto do resumo, que começa pelo
+título do artigo).
+
+O dataset **não possui rótulo de urgência**. O alvo deste projeto (`urgencia`)
+é **derivado** de `condition_label` por um mapeamento definido por nós
+(ver [Mapeamento de urgência](#mapeamento-de-urgência)). O modelo recebe
+`medical_abstract` como entrada e prevê `urgencia`, e não a categoria original.
+
+- Fonte original: [Medical-Abstracts-TC-Corpus (GitHub)](https://github.com/sebischair/Medical-Abstracts-TC-Corpus),
+  também disponível no [Hugging Face](https://huggingface.co/datasets/TimSchopf/medical_abstracts)
+  (cópia no [Kaggle](https://www.kaggle.com/datasets/saharalaa/medical-abstracts-tc-corpus)).
+- Licença: **CC BY-SA 3.0**.
+- Referência: Schopf, T., Braun, D. & Matthes, F. (2023). *Evaluating
+  Unsupervised Text Classification: Zero-Shot and Similarity-Based Approaches*.
+  Proceedings of NLPIR 2022. ACM. [DOI: 10.1145/3582768.3582795](https://doi.org/10.1145/3582768.3582795).
+
+### Distribuição original
+
+| `condition_label` | `condition_name`                  | Treino | Teste | Total  |
+|:-----------------:|-----------------------------------|-------:|------:|-------:|
+| 1                 | neoplasms                         | 2.530  | 633   | 3.163  |
+| 2                 | digestive system diseases         | 1.195  | 299   | 1.494  |
+| 3                 | nervous system diseases           | 1.540  | 385   | 1.925  |
+| 4                 | cardiovascular diseases           | 2.441  | 610   | 3.051  |
+| 5                 | general pathological conditions   | 3.844  | 961   | 4.805  |
+|                   | **Total**                         | 11.550 | 2.888 | 14.438 |
+
+### Mapeamento de urgência
+
+| `condition_label` | `condition_name`                | `urgencia` |
+|:-----------------:|---------------------------------|:----------:|
+| 1                 | neoplasms                       | `urgente`  |
+| 4                 | cardiovascular diseases         | `urgente`  |
+| 2                 | digestive system diseases       | `atencao`  |
+| 3                 | nervous system diseases         | `atencao`  |
+| 5                 | general pathological conditions | `normal`   |
+
+Distribuição resultante (total): `urgente` 6.214 (43,0%), `normal` 4.805 (33,3%)
+e `atencao` 3.419 (23,7%). As proporções são praticamente iguais em treino e
+teste. As três classes são razoavelmente balanceadas, sem uma classe minoritária
+extrema.
+
+#### Critério
+
+O critério é a **criticidade clínica típica e a sensibilidade ao tempo** das
+condições que cada categoria costuma agrupar. As categorias originais
+correspondem a grandes grupos de doenças e, a partir disso, atribuímos o nível
+de urgência mais provável para o grupo:
+
+- **`urgente`: neoplasias e doenças cardiovasculares.** São grupos em que o
+  atraso na identificação e no tratamento tem maior impacto em desfecho e
+  mortalidade. Em cardiovascular estão eventos agudos de janela de tempo curta
+  (infarto, AVC isquêmico, arritmias graves, embolia). Em neoplasias, a
+  detecção e o início precoce do tratamento são determinantes para o prognóstico.
+- **`atencao`: doenças do sistema digestivo e do sistema nervoso.** São grupos
+  heterogêneos, com condições graves (hemorragia digestiva, apendicite,
+  meningite, crises epilépticas) ao lado de muitas condições crônicas ou de
+  evolução lenta (refluxo, doença inflamatória intestinal, enxaqueca,
+  neurodegeneração). Exigem acompanhamento e avaliação, mas, em média, com menos
+  pressão de tempo que o nível anterior.
+- **`normal`: condições patológicas gerais.** É uma categoria residual e ampla
+  (processos inflamatórios, infecções, alterações patológicas inespecíficas),
+  sem foco em um órgão ou emergência específicos. É o nível-base.
+
+#### Limitações
+
+1. **Não existe verdade de campo para urgência.** `condition_label` descreve o
+   **assunto** do resumo, não a gravidade ou a prioridade de atendimento. O
+   mapeamento é uma regra de negócio assumida por nós, e não uma anotação
+   clínica. A mesma categoria contém casos de urgências muito diferentes (um
+   artigo sobre hipertensão crônica e outro sobre infarto agudo têm o mesmo
+   rótulo).
+2. **O alvo é uma função determinística da categoria.** O modelo, na prática,
+   aprende a identificar o tema do texto e a aplicar o mapeamento. Seu desempenho
+   está limitado pela dificuldade da classificação em 5 classes (sobretudo pela
+   ambiguidade da classe 5) e **mede fidelidade ao mapeamento, não acerto
+   clínico**.
+
 ## Contrato da API
 
 Entrada JSON com um único campo obrigatório, `texto`: string de **1 a 20.000
