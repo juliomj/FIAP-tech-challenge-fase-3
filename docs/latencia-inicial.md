@@ -1,5 +1,12 @@
 # Medição inicial da infraestrutura
 
+> **Registro histórico da etapa 1.** Este documento descreve a medição feita com o
+> simulador `placeholder-v1` no commit `b483923413133b529bb837fe7770b859079f9c2e`. Desde a
+> integração do modelo real, `scripts/benchmark.py` e o job de CI medem o modelo; veja
+> [latencia-modelo.md](latencia-modelo.md). Para repetir esta medição, use o
+> `scripts/benchmark.py` desse commit. Os arquivos em `benchmarks/`
+> (`local-windows.json`, `docker-ci.json`, `docker-ci-environment.txt`) foram preservados.
+
 ## Escopo
 
 Medição do caminho HTTP da API com `placeholder-v1`: validação, chamada do

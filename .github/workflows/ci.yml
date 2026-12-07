@@ -128,14 +128,17 @@ jobs:
           --security-opt no-new-privileges:true -p 127.0.0.1:8000:8000 laudos-api:ci
       - name: Validar API no container
         run: python scripts/smoke.py
-      - name: Registrar ambiente e latência provisória
+      - name: Registrar ambiente e latência do modelo
         run: |
           mkdir -p docs/benchmarks
-          docker version > docs/benchmarks/docker-ci-environment.txt
-          docker image inspect laudos-api:ci >> docs/benchmarks/docker-ci-environment.txt
-          lscpu >> docs/benchmarks/docker-ci-environment.txt
-          free -m >> docs/benchmarks/docker-ci-environment.txt
-          python scripts/benchmark.py --environment "GitHub Actions ubuntu-latest; Docker; 1 worker; host compartilhado; detalhes no artefato" --output docs/benchmarks/docker-ci.json
+          env_file=docs/benchmarks/docker-ci-modelo-environment.txt
+          docker version > "$env_file"
+          docker image inspect laudos-api:ci >> "$env_file"
+          lscpu >> "$env_file"
+          free -m >> "$env_file"
+          python scripts/benchmark.py --environment "GitHub Actions ubuntu-latest; Docker; 1 worker; host compartilhado; cliente sequencial; detalhes no artefato" --output docs/benchmarks/docker-ci-modelo.json
+          python scripts/benchmark.py --concurrency 4 --samples 1000 --environment "GitHub Actions ubuntu-latest; Docker; 1 worker; host compartilhado; cliente com 4 threads; detalhes no artefato" --output docs/benchmarks/docker-ci-modelo-c4.json
+          docker stats --no-stream laudos-api-ci >> "$env_file"
       - name: Logs e encerramento
         if: always()
         run: |
@@ -145,6 +148,5 @@ jobs:
         if: always()
         with:
           name: infrastructure-latency
-          path: docs/benchmarks/docker-ci*
+          path: docs/benchmarks/docker-ci-modelo*
           if-no-files-found: ignore
-          
