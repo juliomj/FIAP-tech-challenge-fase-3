@@ -1,3 +1,5 @@
+# Requer o artefato em models/urgency_model.npz antes do build:
+#   python -m model.prepare_data && python -m model.train_model
 services:
   api:
     build: .

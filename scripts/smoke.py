@@ -1,42 +1,58 @@
-"""Verifica uma API em execução, inclusive a imagem Docker no CI."""
+"""Verifica uma API em execução, inclusive a imagem Docker no CI.
+
+O artefato do modelo precisa estar disponível para a aplicação (variável
+MODEL_ARTIFACT_PATH ou models/urgency_model.npz); caso contrário /ready responde 503.
+"""
 
 import argparse
 import time
 
 import httpx
 
+URGENCIAS = ["normal", "atencao", "urgente"]
+CHAVES = {"classificacao", "provisorio", "versao_modelo", "confianca", "mensagem"}
+EXEMPLO = "Adjuvant chemotherapy in patients with metastatic breast cancer: tumor response."
+
+
+def wait_until(client: httpx.Client, path: str, attempts: int = 30) -> None:
+    for attempt in range(attempts):
+        try:
+            response = client.get(path)
+            response.raise_for_status()
+            return
+        except httpx.HTTPError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(1)
+
 
 def check(base_url: str) -> None:
     with httpx.Client(base_url=base_url, timeout=3, trust_env=False) as client:
-        for attempt in range(30):
-            try:
-                health = client.get("/health")
-                health.raise_for_status()
-                assert health.json()["status"] == "ok"
-                break
-            except (httpx.HTTPError, AssertionError):
-                if attempt == 29:
-                    raise
-                time.sleep(1)
+        wait_until(client, "/health")
+        assert client.get("/health").json()["status"] == "ok"
+        wait_until(client, "/ready")
+        ready = client.get("/ready").json()
+        assert ready["status"] == "ready" and ready["versao_modelo"]
+
         assert client.get("/docs").status_code == 200
         schema = client.get("/openapi.json")
         schema.raise_for_status()
-        assert schema.json()["components"]["schemas"]["Urgencia"]["enum"] == [
-            "normal",
-            "atencao",
-            "urgente",
-        ]
-        response = client.post("/v1/predict", json={"texto": "Laudo sintético de teste."})
+        assert schema.json()["components"]["schemas"]["Urgencia"]["enum"] == URGENCIAS
+
+        response = client.post("/v1/predict", json={"texto": EXEMPLO})
         response.raise_for_status()
         result = response.json()
-        assert result["classificacao"] == "normal"
-        assert result["provisorio"] is True
-        assert result["versao_modelo"] == "placeholder-v1"
-        assert result["confianca"] is None
+        assert set(result) == CHAVES
+        assert result["classificacao"] in URGENCIAS
+        assert result["provisorio"] is False
+        assert result["versao_modelo"] == ready["versao_modelo"]
+        assert result["confianca"] is None or 0 <= result["confianca"] <= 1
+        assert result["mensagem"]
+
         invalid = client.post("/v1/predict", json={"texto": " "})
         assert invalid.status_code == 422
         assert invalid.json()["detail"] == "Entrada inválida."
-    print("Smoke test OK: health, Swagger, OpenAPI, inferência provisória e validação.")
+    print("Smoke test OK: health, readiness, Swagger, OpenAPI, inferência real e validação.")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 import pytest
 
+from app.errors import ModelUnavailableError
 from app.predictor import get_predictor
 from app.schemas import PredictResponse, Urgencia
 
@@ -10,7 +11,14 @@ def test_health(client):
     assert response.json() == {"status": "ok", "version": "0.1.0"}
 
 
+def test_ready_with_simulator(client):
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "versao_modelo": None}
+
+
 def test_placeholder_contract(client):
+    """O simulador é injetado pela fixture `application`, isolado de qualquer artefato real."""
     response = client.post("/v1/predict", json={"texto": "Laudo sintético de teste."})
     assert response.status_code == 200
     assert response.json() == {
@@ -96,6 +104,22 @@ def test_model_can_replace_placeholder_without_changing_contract(application, cl
     assert response.json()["confianca"] == 0.9
 
 
+def test_unavailable_model_returns_503_without_echo(application, client):
+    class UnavailableModel:
+        ready = False
+
+        def predict(self, texto):
+            raise ModelUnavailableError
+
+    application.dependency_overrides[get_predictor] = lambda: UnavailableModel()
+    assert client.get("/ready").status_code == 503
+    response = client.post("/v1/predict", json={"texto": "DADO_SENSIVEL"})
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Serviço temporariamente indisponível.", "errors": []}
+    assert "DADO_SENSIVEL" not in response.text
+    assert client.get("/health").status_code == 200
+
+
 def test_model_failure_returns_safe_error(application, client, caplog):
     class BrokenModel:
         def predict(self, texto):
@@ -115,8 +139,9 @@ def test_swagger_and_openapi_contract(client):
     assert response.status_code == 200
     schema = response.json()
     assert schema["components"]["schemas"]["Urgencia"]["enum"] == ["normal", "atencao", "urgente"]
+    assert "/ready" in schema["paths"]
     operation = schema["paths"]["/v1/predict"]["post"]
-    assert set(operation["responses"]) == {"200", "422", "500"}
+    assert set(operation["responses"]) == {"200", "422", "500", "503"}
     assert operation["responses"]["422"]["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/ErrorResponse"
     }

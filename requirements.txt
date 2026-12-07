@@ -14,3 +14,8 @@ starlette==1.10.0
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 uvicorn==0.55.0
+kagglehub>=1.0.0,<2.0.0
+pandas>=3.0.0,<4.0.0
+scikit-learn>=1.0.0,<2.0.0
+joblib>=1.0.0,<2.0.0
+numpy>=2.0.0,<3.0.0
