@@ -1,0 +1,8 @@
+# Dependências do treinamento (model/), usadas localmente, no CI e na imagem do Airflow.
+# Na imagem do Airflow são instaladas com o arquivo de constraints da versão do
+# Airflow, que fixa versões compatíveis dentro destas faixas.
+joblib>=1.0.0,<2.0.0
+kagglehub>=1.0.0,<2.0.0
+numpy>=2.0.0,<3.0.0
+pandas>=3.0.0,<4.0.0
+scikit-learn>=1.0.0,<2.0.0
