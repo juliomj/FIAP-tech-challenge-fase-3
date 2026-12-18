@@ -279,6 +279,44 @@ def _json_default(o):
     raise TypeError(f"não serializável: {type(o)}")
 
 
+def compute_metrics(
+    model: UrgencyClassifier,
+    cv_table: pd.DataFrame,
+    train: pd.DataFrame,
+    test: pd.DataFrame,
+    label_names: dict,
+) -> dict:
+    """Avalia o modelo no teste (uma única vez) e calcula o baseline."""
+    return {
+        "cv": cv_table.to_dict(orient="records"),
+        "test": evaluate(model, test[TEXT_COL], test[LABEL_COL]),
+        "baseline": baseline_metrics(train, test, label_names),
+    }
+
+
+def build_metadata(
+    model: UrgencyClassifier,
+    cv_table: pd.DataFrame,
+    n_train: int,
+    n_test: int,
+    label_names: dict,
+) -> dict:
+    best = cv_table.iloc[0]
+    return {
+        "model_family": best["model"],
+        "best_params": json.loads(best["best_params"]),
+        "n_train": n_train,
+        "n_test": n_test,
+        "classes": [int(c) for c in model.classes_],
+        "label_names": label_names,
+        "urgency_map": model.urgency_map,
+        "urgency_levels": list(URGENCY_LEVELS),
+        "input": "texto bruto do resumo (limpeza embutida no artefato)",
+        "sklearn_version": sklearn.__version__,
+        "random_state": RANDOM_STATE,
+    }
+
+
 def run_training(
     processed_dir: Path = PROCESSED_DIR,
     models_dir: Path = MODELS_DIR,
@@ -290,29 +328,12 @@ def run_training(
     pipeline, cv_table = select_model(train[TEXT_COL], train[LABEL_COL])
     model = UrgencyClassifier(pipeline, label_names)
 
-    metrics = {
-        "cv": cv_table.to_dict(orient="records"),
-        "test": evaluate(model, test[TEXT_COL], test[LABEL_COL]),
-        "baseline": baseline_metrics(train, test, label_names),
-    }
-    best = cv_table.iloc[0]
-    metadata = {
-        "model_family": best["model"],
-        "best_params": json.loads(best["best_params"]),
-        "n_train": len(train),
-        "n_test": len(test),
-        "classes": [int(c) for c in model.classes_],
-        "label_names": label_names,
-        "urgency_map": model.urgency_map,
-        "urgency_levels": list(URGENCY_LEVELS),
-        "input": "texto bruto do resumo (limpeza embutida no artefato)",
-        "sklearn_version": sklearn.__version__,
-        "random_state": RANDOM_STATE,
-    }
+    metrics = compute_metrics(model, cv_table, train, test, label_names)
+    metadata = build_metadata(model, cv_table, len(train), len(test), label_names)
 
     save_artifacts(
         model,
-        best["model"],
+        metadata["model_family"],
         metrics,
         metadata,
         build_report(metrics, cv_table, metadata),
