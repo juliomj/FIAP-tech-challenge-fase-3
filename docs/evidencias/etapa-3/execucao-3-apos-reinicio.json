@@ -1,0 +1,96 @@
+{
+  "dag_id": "treinamento_modelo_urgencia",
+  "dag_run": {
+    "dag_run_id": "validacao_etapa3_3_apos_reinicio",
+    "state": "success",
+    "run_type": "manual",
+    "triggered_by": "rest_api",
+    "conf": {},
+    "start_date": "2026-12-18T17:14:12.732187Z",
+    "end_date": "2026-12-18T17:15:38.821809Z",
+    "duration": 86.089622
+  },
+  "task_instances": [
+    {
+      "task_id": "carregar_dados",
+      "state": "success",
+      "try_number": 1,
+      "start_date": "2026-12-18T17:14:12.922820Z",
+      "end_date": "2026-12-18T17:14:21.356783Z",
+      "duration": 8.433963,
+      "xcom_return_value": {
+        "labels": 5,
+        "raw_dir": "/opt/project/data/raw",
+        "test_rows": 2888,
+        "train_rows": 11550
+      }
+    },
+    {
+      "task_id": "preparar_dados",
+      "state": "success",
+      "try_number": 1,
+      "start_date": "2026-12-18T17:14:22.045294Z",
+      "end_date": "2026-12-18T17:14:28.847015Z",
+      "duration": 6.801721,
+      "xcom_return_value": {
+        "rejected": {
+          "train/duplicate": 1,
+          "test/train_overlap": 860,
+          "test/label_conflict": 231,
+          "train/label_conflict": 4061
+        },
+        "test_rows": 1797,
+        "train_rows": 7488,
+        "processed_dir": "/opt/project/data/processed"
+      }
+    },
+    {
+      "task_id": "treinar_modelo",
+      "state": "success",
+      "try_number": 1,
+      "start_date": "2026-12-18T17:14:30.046374Z",
+      "end_date": "2026-12-18T17:15:24.452350Z",
+      "duration": 54.405976,
+      "xcom_return_value": {
+        "run_dir": "/opt/project/data/runs/validacao_etapa3_3_apos_reinicio",
+        "best_params": {
+          "clf__estimator__C": 0.5
+        },
+        "model_family": "linear_svc_calibrated",
+        "cv_f1_macro_mean": 0.7568276706576282
+      }
+    },
+    {
+      "task_id": "avaliar_modelo",
+      "state": "success",
+      "try_number": 1,
+      "start_date": "2026-12-18T17:15:25.333952Z",
+      "end_date": "2026-12-18T17:15:28.030301Z",
+      "duration": 2.696349,
+      "xcom_return_value": {
+        "label_macro_f1": 0.7731871416645733,
+        "urgente_recall": 0.8524774774774775,
+        "urgency_accuracy": 0.7885364496382861,
+        "urgency_macro_f1": 0.7689527232914055,
+        "baseline_label_macro_f1": 0.08802083333333334,
+        "baseline_urgency_macro_f1": 0.1467013888888889
+      }
+    },
+    {
+      "task_id": "salvar_artefato",
+      "state": "success",
+      "try_number": 1,
+      "start_date": "2026-12-18T17:15:28.882451Z",
+      "end_date": "2026-12-18T17:15:38.663705Z",
+      "duration": 9.781254,
+      "xcom_return_value": {
+        "sha256": "3ad0da1e760cb7d944928326fe3b5e5caea71209015328fd6a93ef01bf95d4cb",
+        "artifact": "/opt/project/models/urgency_model.npz",
+        "trained_at": "2026-12-18T17:15:30+00:00",
+        "model_version": "linear_svc_calibrated-3ad0da1e760c",
+        "version_changed": false,
+        "previous_model_version": "linear_svc_calibrated-3ad0da1e760c"
+      }
+    }
+  ]
+}

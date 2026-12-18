@@ -1,0 +1,14 @@
+$ curl http://127.0.0.1:8000/ready
+{"status":"ready","versao_modelo":"linear_svc_calibrated-3ad0da1e760c"}
+
+$ curl -X POST http://127.0.0.1:8000/v1/predict -d {"texto": "Acute myocardial infarction treated with primary angioplasty; mortality and reinfarction rates."}
+{"classificacao":"urgente","provisorio":false,"versao_modelo":"linear_svc_calibrated-3ad0da1e760c","confianca":0.8753486877773368,"mensagem":"Categoria prevista: cardiovascular diseases; a urgência é derivada dessa categoria por regra do projeto. Modelo experimental; não utilizar para decisão clínica."}
+
+$ docker compose exec api ls -l /app/models
+total 4724
+-rw-rw-r-- 1 50000 root    1043 Dec 18 17:15 model_metadata.json
+drwxr-xr-x 1 50000 root    4096 Dec 18 17:15 reports
+-rw-rw-r-- 1 50000 root 4830776 Dec 18 17:15 urgency_model.npz
+
+$ docker inspect (montagens do container da API)
+/app/models ro bind

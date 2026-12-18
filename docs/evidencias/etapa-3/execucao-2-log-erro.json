@@ -1,0 +1,7 @@
+{
+  "timestamp": "2026-12-18T17:12:49.170630Z",
+  "task_id": "avaliar_modelo",
+  "event": "Task failed with exception",
+  "exc_type": "QualityGateError",
+  "exc_value": "macro-F1 de urgência 0.769 abaixo do mínimo 0.990"
+}

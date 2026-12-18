@@ -1,0 +1,82 @@
+{
+  "dag_id": "treinamento_modelo_urgencia",
+  "dag_run": {
+    "dag_run_id": "validacao_etapa3_2_falha",
+    "state": "failed",
+    "run_type": "manual",
+    "triggered_by": "rest_api",
+    "conf": {
+      "min_urgency_macro_f1": 0.99
+    },
+    "start_date": "2026-12-18T17:11:40.571207Z",
+    "end_date": "2026-12-18T17:12:51.046396Z",
+    "duration": 70.475189
+  },
+  "task_instances": [
+    {
+      "task_id": "carregar_dados",
+      "state": "success",
+      "try_number": 1,
+      "start_date": "2026-12-18T17:11:40.702882Z",
+      "end_date": "2026-12-18T17:11:42.391520Z",
+      "duration": 1.688638,
+      "xcom_return_value": {
+        "labels": 5,
+        "raw_dir": "/opt/project/data/raw",
+        "test_rows": 2888,
+        "train_rows": 11550
+      }
+    },
+    {
+      "task_id": "preparar_dados",
+      "state": "success",
+      "try_number": 1,
+      "start_date": "2026-12-18T17:11:43.312987Z",
+      "end_date": "2026-12-18T17:11:49.690674Z",
+      "duration": 6.377687,
+      "xcom_return_value": {
+        "rejected": {
+          "train/duplicate": 1,
+          "test/train_overlap": 860,
+          "test/label_conflict": 231,
+          "train/label_conflict": 4061
+        },
+        "test_rows": 1797,
+        "train_rows": 7488,
+        "processed_dir": "/opt/project/data/processed"
+      }
+    },
+    {
+      "task_id": "treinar_modelo",
+      "state": "success",
+      "try_number": 1,
+      "start_date": "2026-12-18T17:11:50.712813Z",
+      "end_date": "2026-12-18T17:12:43.948412Z",
+      "duration": 53.235599,
+      "xcom_return_value": {
+        "run_dir": "/opt/project/data/runs/validacao_etapa3_2_falha",
+        "best_params": {
+          "clf__estimator__C": 0.5
+        },
+        "model_family": "linear_svc_calibrated",
+        "cv_f1_macro_mean": 0.7568276706576282
+      }
+    },
+    {
+      "task_id": "avaliar_modelo",
+      "state": "failed",
+      "try_number": 1,
+      "start_date": "2026-12-18T17:12:45.613804Z",
+      "end_date": "2026-12-18T17:12:49.219298Z",
+      "duration": 3.605494
+    },
+    {
+      "task_id": "salvar_artefato",
+      "state": "upstream_failed",
+      "try_number": 0,
+      "start_date": "2026-12-18T17:12:49.965768Z",
+      "end_date": "2026-12-18T17:12:49.965768Z",
+      "duration": 0.0
+    }
+  ]
+}
