@@ -9,5 +9,9 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    volumes:
+      # Diretório de modelos compartilhado com o Airflow (orchestration/compose.yaml):
+      # a API usa o artefato mais recente publicado pela DAG. Reinicie a API para recarregar.
+      - ./models:/app/models:ro
     security_opt:
       - no-new-privileges:true

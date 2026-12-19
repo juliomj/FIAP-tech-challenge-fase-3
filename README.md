@@ -9,8 +9,8 @@ construída em etapas sequenciais.
 | --- | --- | --- |
 | 1 | Fundação, arquitetura, API, Docker e CI | Entregue |
 | 2 | Dados, modelagem e integração do classificador | Entregue |
-| 3 | Airflow e orquestração do treinamento | Próxima ([handoff](docs/handoff-etapa-3.md)) |
-| 4 | Monitoramento e observabilidade | Pendente |
+| 3 | Airflow e orquestração do treinamento | Entregue ([docs/airflow.md](docs/airflow.md)) |
+| 4 | Monitoramento e observabilidade | Próxima ([handoff](docs/airflow.md#handoff-para-a-etapa-4)) |
 | 5 | Otimização, benchmark e entrega | Pendente |
 
 **Projeto acadêmico.** O modelo classifica o **assunto** de resumos de literatura
@@ -63,6 +63,9 @@ Não é necessário fornecer credenciais para baixar o dataset. O treino gera
 `models/urgency_model.npz` (usado pela API) e o relatório em `docs/reports/`.
 Detalhes em [docs/modelo.md](docs/modelo.md).
 
+O mesmo treino pode ser orquestrado pelo Airflow, que publica o artefato no mesmo
+`models/` (ver [Orquestração com Airflow](#orquestração-com-airflow)).
+
 ### Iniciar a API
 
 ```bash
@@ -71,8 +74,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 O `--reload` é apenas para desenvolvimento. O modelo é carregado na inicialização;
 por padrão, a API procura `models/urgency_model.npz` (variável `MODEL_ARTIFACT_PATH`).
-As versões de execução e desenvolvimento estão em `requirements.txt` e
-`requirements-dev.txt`.
+As dependências estão separadas em `requirements.txt` (execução da API),
+`requirements-train.txt` (treino) e `requirements-dev.txt` (ambos, mais testes e lint).
 
 | Recurso | Endereço |
 | --- | --- |
@@ -235,6 +238,11 @@ docker compose ps
 docker compose logs api
 ```
 
+O Compose monta `./models` em `/app/models` somente leitura, então a API usa o
+artefato mais recente de `models/`, inclusive o publicado pela DAG do Airflow. Como o
+modelo é carregado só na inicialização, após um novo treino execute
+`docker compose restart api`.
+
 A porta interna é **8000**, publicada por padrão apenas em `127.0.0.1:8000`.
 Para mudar a porta externa, copie `.env.example` para `.env` e altere `PORT`.
 O `.env` é lido pelo Compose; não configura automaticamente o Uvicorn local.
@@ -251,7 +259,7 @@ docker run --rm --name laudos-api -p 127.0.0.1:8000:8000 laudos-api
 ```
 
 A imagem usa Python 3.11, dependências de execução, usuário sem privilégios e
-`HEALTHCHECK` em `/health`. O Compose também aplica sistema de arquivos somente
+`HEALTHCHECK` em `/ready`. O Compose também aplica sistema de arquivos somente
 leitura, `/tmp` temporário e `no-new-privileges`. O serviço usa um worker;
 o dimensionamento com o modelo real será medido na etapa 5.
 
@@ -272,42 +280,83 @@ model/
   train_model.py        # seleção, avaliação, relatório e gravação das saídas
   export_model.py       # exportação e verificação do artefato .npz
   urgency_model.py      # classe usada na avaliação do modelo
-data/                   # gerado: raw/ (original) e processed/ (limpo)
-models/                 # gerado: urgency_model.npz e model_metadata.json
-tests/                  # testes da API, do artefato e da integração com o modelo
+  pipeline.py           # etapas do treino como funções independentes (tasks do Airflow)
+orchestration/
+  compose.yaml          # ambiente Airflow (separado do Compose da API)
+  Dockerfile            # imagem do Airflow com dependências de treino e model/
+  .env.example
+  dags/
+    treinamento_modelo_urgencia.py
+data/                   # gerado: raw/, processed/ e runs/ (intermediários de execuções)
+models/                 # gerado: urgency_model.npz, model_metadata.json e reports/ (Airflow)
+tests/                  # testes da API, do artefato, das etapas do treino e da DAG
 scripts/
   benchmark.py          # medição HTTP reproduzível, com amostras brutas
   smoke.py              # verificação de API em execução
 docs/
   modelo.md             # dataset, pré-processamento, modelo, artefato e treino
+  airflow.md            # ambiente Airflow, DAG, persistência e handoff da etapa 4
   contrato-api.md
   handoff-etapa-3.md
   latencia-inicial.md
   reports/              # gerado: model_report.md e metrics.json
   benchmarks/           # evidências de medição
+  evidencias/etapa-3/   # evidências da execução da DAG
 .github/
   workflows/ci.yml
   pull_request_template.md
 Dockerfile
 compose.yaml
-requirements.txt
+requirements.txt        # execução da API
+requirements-train.txt  # treino (local, CI e imagem do Airflow)
 requirements-dev.txt
 pyproject.toml
 .env.example
 ```
 
 Rotas cuidam do HTTP; schemas validam o contrato; o predictor concentra a
-inferência; `model/` treina e exporta o modelo. Código em Python 3.11, formatação e
-lint via Ruff. Não versionar `.env`, laudos reais, ambientes virtuais, datasets ou
+inferência; `model/` treina e exporta o modelo; `orchestration/` orquestra o treino
+com Airflow. Código em Python 3.11, formatação e lint via Ruff. Não versionar `.env`, laudos reais, ambientes virtuais, datasets ou
 artefatos de modelo: `data/` e `models/` são gerados pelo código em `model/`.
+
+## Orquestração com Airflow
+
+O treinamento é orquestrado por uma DAG do Apache Airflow 3.3.2, executada em um
+ambiente Docker Compose próprio (PostgreSQL, api-server, scheduler e dag-processor,
+com LocalExecutor). A partir da raiz do repositório:
+
+```bash
+docker compose -f orchestration/compose.yaml up -d --build
+```
+
+Interface em <http://127.0.0.1:8080> (usuário e senha `airflow`). A DAG
+`treinamento_modelo_urgencia` é disparada sob demanda e tem cinco tasks, que reutilizam
+os scripts de `model/`:
+
+```text
+carregar_dados -> preparar_dados -> treinar_modelo -> avaliar_modelo -> salvar_artefato
+```
+
+O artefato só é publicado se o modelo superar o baseline e o macro-F1 de urgência
+mínimo (parâmetro `min_urgency_macro_f1`, padrão 0,70). Ele é gravado em `models/` do
+repositório, o mesmo diretório lido pela API; dataset, logs e metadados do Airflow
+ficam em volumes Docker e sobrevivem à reinicialização dos containers.
+
+```bash
+docker compose -f orchestration/compose.yaml down
+```
+
+Configuração, variáveis de ambiente, estrutura da DAG, persistência, validação e
+limitações: [docs/airflow.md](docs/airflow.md). Evidências da execução:
+[docs/evidencias/etapa-3](docs/evidencias/etapa-3/README.md).
 
 ## Arquitetura proposta em AWS
 
 **Decisão:** API síncrona em containers no **Amazon ECS com AWS Fargate**,
 atrás de um **Application Load Balancer (ALB)**. A arquitetura abaixo é uma
 **proposta** para implantação futura; o projeto não provisiona recursos na nuvem.
-O que está efetivamente implementado é a API containerizada com o modelo local,
-executada em Docker.
+O que está efetivamente implementado é a API containerizada com o modelo local e o
+ambiente Airflow de treinamento, ambos executados em Docker.
 
 Premissas: envio de um laudo por requisição, retorno imediato ao sistema chamador,
 modelo executável em CPU e tráfego ainda desconhecido. O volume, o orçamento e o SLO
@@ -397,12 +446,13 @@ de `app/` é medida pelo pytest, com limite mínimo definido em `pyproject.toml`
 testes em `tests/` entram automaticamente na suíte.
 
 O [workflow CI](.github/workflows/ci.yml) roda em **push**, **Pull Request** e
-disparo manual, com três jobs:
+disparo manual, com quatro jobs:
 
 | Job | Função |
 | --- | --- |
 | `Lint e testes` | Instala dependências, verifica compatibilidade, executa Ruff, formatação e pytest |
 | `Treinar modelo` | Executa `model.prepare_data` e `model.train_model` (com cache), valida o artefato real e publica o modelo e o relatório como artefatos do run |
+| `Airflow (imagem e DAG)` | Valida o Compose do Airflow, constrói a imagem e executa `tests/test_airflow_dag.py` dentro dela |
 | `Docker e medição da infraestrutura` | Depende dos dois anteriores: baixa o artefato do modelo, valida o Compose, constrói a imagem, inicia um container, executa o smoke test e mede a latência da infraestrutura |
 
 Cobertura, modelo e medições ficam nos artefatos do run. Não existe deploy no
@@ -422,7 +472,8 @@ Abra PR para `main`, aguarde os jobs do CI e revise contrato/documentação ante
 incorporar. Preserve o histórico com merge commit ou use a política acordada pelo grupo.
 
 Configuração recomendada no GitHub: proteger `main`, exigir PR e os checks
-`Lint e testes`, `Treinar modelo` e `Docker e medição da infraestrutura`; exigir
+`Lint e testes`, `Treinar modelo`, `Airflow (imagem e DAG)` e
+`Docker e medição da infraestrutura`; exigir
 aprovação de um colega quando o grupo tiver revisores disponíveis. Essa proteção é
 uma configuração do repositório, não algo aplicado pelo YAML.
 
@@ -436,9 +487,10 @@ estabelecida na etapa 5 com o modelo real.
 
 ## Próximas etapas
 
-A etapa 3 migra a pipeline de treinamento de `model/` para tasks do Airflow. O ponto
-de partida, o mapeamento da migração, o impacto no CI e as pendências conhecidas
-estão em [docs/handoff-etapa-3.md](docs/handoff-etapa-3.md).
+A etapa 4 instrumenta a API e cria um Compose próprio com API, Prometheus e Grafana. Como
+iniciar o Airflow, executar a DAG, localizar o modelo e disponibilizá-lo à API está no
+[handoff da etapa 4](docs/airflow.md#handoff-para-a-etapa-4). O handoff anterior
+(etapa 2 → 3) continua em [docs/handoff-etapa-3.md](docs/handoff-etapa-3.md).
 
 Referências de implementação:
 [FastAPI em containers](https://fastapi.tiangolo.com/deployment/docker/) e

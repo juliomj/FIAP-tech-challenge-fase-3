@@ -1,10 +1,14 @@
+import os
 from pathlib import Path
 
-DATA_DIR = Path("./data")
+# Diretórios base. Por padrão são relativos à raiz do repositório; no Airflow são
+# apontados para os volumes compartilhados por variáveis de ambiente.
+DATA_DIR = Path(os.environ.get("DATA_DIR", "./data"))
 RAW_DIR = DATA_DIR / "raw"
 PROCESSED_DIR = DATA_DIR / "processed"
-MODELS_DIR = Path("./models")
-REPORTS_DIR = Path("./docs/reports")
+RUNS_DIR = DATA_DIR / "runs"
+MODELS_DIR = Path(os.environ.get("MODELS_DIR", "./models"))
+REPORTS_DIR = Path(os.environ.get("REPORTS_DIR", "./docs/reports"))
 
 KAGGLE_DATASET = "saharalaa/medical-abstracts-tc-corpus"
 
@@ -22,6 +26,10 @@ MODEL_FILE = "urgency_model.npz"
 MODEL_METADATA_FILE = "model_metadata.json"
 METRICS_FILE = "metrics.json"
 REPORT_FILE = "model_report.md"
+
+# Arquivos intermediários de uma execução (passados entre as tasks do Airflow).
+PIPELINE_FILE = "pipeline.joblib"
+CV_TABLE_FILE = "cv_table.json"
 
 TEXT_COL = "medical_abstract"
 LABEL_COL = "condition_label"

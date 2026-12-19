@@ -7,11 +7,10 @@ Métricas, matrizes de confusão e limitações medidas **não são copiadas aqu
 geradas a cada treino em [`reports/model_report.md`](reports/model_report.md) e
 `reports/metrics.json`, que são a fonte única desses números.
 
-> **Seções sujeitas a mudança.** A seção [Treinamento](#treinamento-pipeline-atual)
-> descreve a pipeline atual, executada por scripts em `model/`. Ela será migrada
-> para tasks do Airflow na etapa 3 (ver [handoff](handoff-etapa-3.md)). As demais
-> seções (dados, pré-processamento, modelo, artefato e carregamento na API) devem
-> continuar válidas após a migração.
+> **Orquestração.** Desde a etapa 3, o treinamento também é executado por uma DAG do
+> Airflow, que reutiliza os mesmos scripts e publica o artefato no mesmo `models/`.
+> Ambiente, DAG e persistência estão em [airflow.md](airflow.md); a seção
+> [Treinamento](#treinamento-pipeline-atual) abaixo descreve a execução local.
 
 ## Visão geral
 
@@ -163,8 +162,9 @@ versão.
 
 ## Treinamento (pipeline atual)
 
-Dependências: as de [`requirements.txt`](../requirements.txt) (`kagglehub`, `pandas`,
-`scikit-learn`, `numpy`, `joblib`). Python 3.11.
+Dependências: as de [`requirements-train.txt`](../requirements-train.txt) (`kagglehub`,
+`pandas`, `scikit-learn`, `numpy`, `joblib`), incluídas em `requirements-dev.txt`.
+Python 3.11.
 
 ```bash
 python -m pip install -r requirements-dev.txt
@@ -173,7 +173,8 @@ python -m model.train_model    # seleciona, treina, avalia e exporta o modelo
 ```
 
 Execute a partir da **raiz do repositório**: os caminhos de `model/config.py` são
-relativos. Os dois passos são idempotentes: com os mesmos dados, geram os mesmos
+relativos, a menos que as variáveis `DATA_DIR`, `MODELS_DIR` e `REPORTS_DIR` estejam
+definidas (o Airflow as usa para apontar para os volumes). Os dois passos são idempotentes: com os mesmos dados, geram os mesmos
 arquivos. O treino não recebe argumentos de linha de comando.
 
 | Saída | Conteúdo |
@@ -192,13 +193,18 @@ arquivos. O treino não recebe argumentos de linha de comando.
 | `TFIDF_PARAMS` | Parâmetros do vetorizador |
 | `SEARCH_SPACE` | Grade de hiperparâmetros por família |
 | `URGENCY_MAP`, `URGENCY_LEVELS` | Mapeamento e níveis de urgência |
-| Constantes de caminho (`PROCESSED_DIR`, `MODELS_DIR`, `REPORTS_DIR` etc.) | Diretórios e nomes de arquivo |
+| Constantes de caminho (`PROCESSED_DIR`, `MODELS_DIR`, `REPORTS_DIR` etc.) | Diretórios e nomes de arquivo; as bases podem ser sobrescritas por `DATA_DIR`, `MODELS_DIR` e `REPORTS_DIR` |
 
 Para incluir uma nova família de modelo, adicione a fábrica em `ESTIMATORS`
 (`model/train_model.py`) e a grade correspondente em `SEARCH_SPACE`.
 
 O job `model` do CI executa esses mesmos comandos e publica o artefato; ver o
 [handoff](handoff-etapa-3.md#git-revisão-e-ci).
+
+As mesmas etapas, separadas como na DAG do Airflow (carregar, preparar, treinar,
+avaliar e salvar), podem ser executadas com `python -m model.pipeline all --run-id local`
+([`model/pipeline.py`](../model/pipeline.py)). Essa forma acrescenta o critério mínimo de
+qualidade e registra `training_run_id` e `trained_at` em `model_metadata.json`.
 
 ## Carregamento e uso na API
 

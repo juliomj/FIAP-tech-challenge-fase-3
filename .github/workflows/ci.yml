@@ -98,6 +98,22 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  airflow:
+    name: Airflow (imagem e DAG)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validar Compose do Airflow
+        run: docker compose -f orchestration/compose.yaml config --quiet
+      - name: Construir imagem do Airflow
+        run: docker compose -f orchestration/compose.yaml build airflow-scheduler
+      - name: Validar DAG na imagem do Airflow
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint bash laudos-airflow:3.3.2
+          -c "pip install -q --user pytest==9.2.0
+          && python -m pytest tests/test_airflow_dag.py --noconftest -o addopts='' -p no:cacheprovider"
+
   docker:
     name: Docker e medição da infraestrutura
     needs: [quality, model]

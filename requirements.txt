@@ -1,4 +1,5 @@
-# Dependências de execução e transitivas validadas em Python 3.11.
+# Dependências de execução da API e transitivas validadas em Python 3.11.
+# As dependências de treino ficam em requirements-train.txt.
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
@@ -7,6 +8,7 @@ colorama==0.4.6
 fastapi==0.165.0
 h11==0.16.0
 idna==3.20
+numpy>=2.0.0,<3.0.0
 opentelemetry-api==1.45.2
 pydantic==2.14.4
 pydantic-core==2.50.5
@@ -14,8 +16,3 @@ starlette==1.10.0
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 uvicorn==0.55.0
-kagglehub>=1.0.0,<2.0.0
-pandas>=3.0.0,<4.0.0
-scikit-learn>=1.0.0,<2.0.0
-joblib>=1.0.0,<2.0.0
-numpy>=2.0.0,<3.0.0
