@@ -4,7 +4,8 @@
 > [airflow.md](airflow.md), que também contém o handoff para a etapa 4. As pendências
 > abaixo sobre `requirements.txt` e caminhos relativos foram resolvidas na etapa 3:
 > as dependências de treino estão em `requirements-train.txt` e os diretórios base
-> podem ser definidos por `DATA_DIR`, `MODELS_DIR` e `REPORTS_DIR`.
+> podem ser definidos por `DATA_DIR`, `MODELS_DIR` e `REPORTS_DIR`. O restante deste
+> documento registra o estado ao final da etapa 2.
 
 A etapa 2 entrega um modelo treinado e integrado à API. A etapa 3 deve **migrar a
 pipeline de treinamento, hoje em scripts, para tasks do Airflow**. Este documento

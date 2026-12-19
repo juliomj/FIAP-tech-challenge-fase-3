@@ -259,7 +259,7 @@ docker run --rm --name laudos-api -p 127.0.0.1:8000:8000 laudos-api
 ```
 
 A imagem usa Python 3.11, dependências de execução, usuário sem privilégios e
-`HEALTHCHECK` em `/health`. O Compose também aplica sistema de arquivos somente
+`HEALTHCHECK` em `/ready`. O Compose também aplica sistema de arquivos somente
 leitura, `/tmp` temporário e `no-new-privileges`. O serviço usa um worker;
 o dimensionamento com o modelo real será medido na etapa 5.
 
@@ -289,7 +289,7 @@ orchestration/
     treinamento_modelo_urgencia.py
 data/                   # gerado: raw/, processed/ e runs/ (intermediários de execuções)
 models/                 # gerado: urgency_model.npz, model_metadata.json e reports/ (Airflow)
-tests/                  # testes da API, do artefato e da integração com o modelo
+tests/                  # testes da API, do artefato, das etapas do treino e da DAG
 scripts/
   benchmark.py          # medição HTTP reproduzível, com amostras brutas
   smoke.py              # verificação de API em execução
@@ -316,8 +316,7 @@ pyproject.toml
 
 Rotas cuidam do HTTP; schemas validam o contrato; o predictor concentra a
 inferência; `model/` treina e exporta o modelo; `orchestration/` orquestra o treino
-com Airflow. Código em Python 3.11, formatação e
-lint via Ruff. Não versionar `.env`, laudos reais, ambientes virtuais, datasets ou
+com Airflow. Código em Python 3.11, formatação e lint via Ruff. Não versionar `.env`, laudos reais, ambientes virtuais, datasets ou
 artefatos de modelo: `data/` e `models/` são gerados pelo código em `model/`.
 
 ## Orquestração com Airflow
@@ -356,8 +355,8 @@ limitações: [docs/airflow.md](docs/airflow.md). Evidências da execução:
 **Decisão:** API síncrona em containers no **Amazon ECS com AWS Fargate**,
 atrás de um **Application Load Balancer (ALB)**. A arquitetura abaixo é uma
 **proposta** para implantação futura; o projeto não provisiona recursos na nuvem.
-O que está efetivamente implementado é a API containerizada com o modelo local,
-executada em Docker.
+O que está efetivamente implementado é a API containerizada com o modelo local e o
+ambiente Airflow de treinamento, ambos executados em Docker.
 
 Premissas: envio de um laudo por requisição, retorno imediato ao sistema chamador,
 modelo executável em CPU e tráfego ainda desconhecido. O volume, o orçamento e o SLO

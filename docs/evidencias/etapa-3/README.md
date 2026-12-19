@@ -31,11 +31,11 @@ fonte de dados da interface.
 | API | `/ready` e `/v1/predict` retornaram `versao_modelo = linear_svc_calibrated-3ad0da1e760c`, lido de `/app/models` montado somente leitura |
 | Testes | `pytest` local com o artefato produzido pela DAG em `models/`: 126 aprovados, incluindo `tests/test_real_artifact.py`, e 1 módulo ignorado (testes da DAG, sem Airflow instalado); dentro da imagem do Airflow, `tests/test_airflow_dag.py`: 4 aprovados |
 
-A versão do artefato difere da execução de referência da etapa 2
-(`linear_svc_calibrated-536adc675fea`), treinada fora desta imagem. As métricas de
-validação cruzada e de teste e as matrizes de confusão são idênticas às de
-[`docs/reports/metrics.json`](../../reports/metrics.json); a versão muda porque o hash
-cobre os pesos numéricos byte a byte, e pequenas diferenças de ponto flutuante entre
-ambientes de treino (sistema operacional e versões de bibliotecas) alteram esses bytes.
-Por isso a versão em uso deve ser sempre lida de `models/model_metadata.json` ou de
-`/ready`.
+A versão do artefato difere da registrada na etapa 2
+(`linear_svc_calibrated-536adc675fea`), mas todas as métricas são idênticas às de
+[`docs/reports/metrics.json`](../../reports/metrics.json). A causa da diferença não foi
+identificada. Ela não vem das alterações da etapa 3: no mesmo ambiente (Windows, Python
+3.13, scikit-learn 1.10.0), o código original da `main`, `python -m model.train_model` e
+`python -m model.pipeline all` geraram a mesma versão obtida no Airflow
+(`3ad0da1e760c`). A versão em uso deve ser sempre lida de `models/model_metadata.json`
+ou de `/ready`.
