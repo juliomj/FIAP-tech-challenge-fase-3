@@ -1,0 +1,67 @@
+Passos do CI executados localmente em 28/12/2026 12:10 -0300 (Windows, Python 3.11)
+
+$ .venv/Scripts/python.exe -m pip check
+No broken requirements found.
+[saída 0]
+
+$ docker compose config --quiet
+[saída 0]
+
+$ docker compose -f orchestration/compose.yaml config --quiet
+[saída 0]
+
+$ docker compose -f monitoring/docker-compose.yml config --quiet
+[saída 0]
+
+$ .venv/Scripts/python.exe scripts/smoke.py
+Smoke test OK: health, readiness, Swagger, OpenAPI, inferência real e validação.
+[saída 0]
+
+$ .venv/Scripts/python.exe scripts/benchmark.py --samples 50 --environment verificacao local --output <arquivo temporário>
+{
+  "timestamp_utc": "2026-12-28T15:10:15.157226+00:00",
+  "scope": "latência HTTP da API com o modelo real; payload sintético; não avalia qualidade",
+  "environment": "verificacao local",
+  "base_url": "http://127.0.0.1:8000",
+  "endpoint": "/v1/predict",
+  "model_version": "linear_svc_calibrated-3ad0da1e760c",
+  "artifact_bytes": 4830776,
+  "git_commit": "14a1eb55263a54874bb524c26823c18a84ef3e06",
+  "client_platform": "Windows-10-10.0.26300-SP0",
+  "client_processor": "Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+  "client_logical_cpus": 12,
+  "client_python": "3.11.9",
+  "client_httpx": "0.29.0",
+  "samples_per_scenario": 50,
+  "warmup_excluded": 20,
+  "concurrency": 1,
+  "connection": "HTTP/1.1 keep-alive; sem proxy; uma conexão por thread",
+  "percentile_method": "nearest-rank",
+  "scenarios": [latências por cenário omitidas neste registro]
+}
+[saída 0]
+
+Lint, formatação e suíte completa (pytest em 4 grupos paralelos, cobertura combinada):
+All checks passed!
+41 files already formatted
+== artifact
+34 passed, 1 warning in 32.92s
+== integration
+42 passed, 1 warning in 26.44s
+== pipeline
+18 passed, 1 warning in 39.22s
+== rest
+41 passed, 1 skipped, 1 warning in 3.41s
+Name                    Stmts   Miss Branch BrPart  Cover
+---------------------------------------------------------
+app\__init__.py             1      0      0      0   100%
+app\errors.py               3      0      0      0   100%
+app\main.py                63      0      4      0   100%
+app\metrics.py             30      0      4      0   100%
+app\model_artifact.py     193     11     64     12    91%
+app\predictor.py           55      0      6      0   100%
+app\schemas.py             31      0      0      0   100%
+app\settings.py             8      0      0      0   100%
+---------------------------------------------------------
+TOTAL                     384     11     78     12    95%
+RESULTADO=0

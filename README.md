@@ -10,8 +10,8 @@ construída em etapas sequenciais.
 | 1 | Fundação, arquitetura, API, Docker e CI | Entregue |
 | 2 | Dados, modelagem e integração do classificador | Entregue |
 | 3 | Airflow e orquestração do treinamento | Entregue ([docs/airflow.md](docs/airflow.md)) |
-| 4 | Monitoramento e observabilidade | Próxima ([handoff](docs/airflow.md#handoff-para-a-etapa-4)) |
-| 5 | Otimização, benchmark e entrega | Pendente |
+| 4 | Monitoramento e observabilidade | Entregue ([docs/monitoramento.md](docs/monitoramento.md)) |
+| 5 | Otimização, benchmark e entrega | Próxima ([handoff](docs/monitoramento.md#handoff-para-a-etapa-5)) |
 
 **Projeto acadêmico.** O modelo classifica o **assunto** de resumos de literatura
 médica em inglês e deriva a urgência por uma regra do projeto, sem validação
@@ -83,6 +83,7 @@ As dependências estão separadas em `requirements.txt` (execução da API),
 | OpenAPI | <http://127.0.0.1:8000/openapi.json> |
 | Saúde do processo | <http://127.0.0.1:8000/health> |
 | Disponibilidade do modelo | <http://127.0.0.1:8000/ready> |
+| Métricas (Prometheus) | <http://127.0.0.1:8000/metrics> |
 | Inferência | `POST http://127.0.0.1:8000/v1/predict` |
 
 Exemplo no PowerShell (o modelo foi treinado com texto em inglês):
@@ -274,6 +275,7 @@ app/
   model_artifact.py     # leitura e verificação do artefato .npz
   settings.py           # variáveis de ambiente (MODEL_ARTIFACT_PATH etc.)
   errors.py             # erros da aplicação
+  metrics.py            # métricas Prometheus das requisições
 model/
   config.py             # constantes de dados, pré-processamento, treino e caminhos
   prepare_data.py       # download, validação, limpeza e filtros
@@ -287,21 +289,33 @@ orchestration/
   .env.example
   dags/
     treinamento_modelo_urgencia.py
+monitoring/
+  docker-compose.yml    # API, Prometheus e Grafana
+  .env.example
+prometheus/
+  prometheus.yml        # coleta das métricas da API
+grafana/
+  provisioning/         # fonte de dados e carga do dashboard
+  dashboards/           # dashboard em JSON
 data/                   # gerado: raw/, processed/ e runs/ (intermediários de execuções)
 models/                 # gerado: urgency_model.npz, model_metadata.json e reports/ (Airflow)
-tests/                  # testes da API, do artefato, das etapas do treino e da DAG
+tests/                  # testes da API, das métricas, do artefato, das etapas do treino e da DAG
 scripts/
   benchmark.py          # medição HTTP reproduzível, com amostras brutas
   smoke.py              # verificação de API em execução
+  gerar_trafego.py      # tráfego sintético para ver as métricas
 docs/
   modelo.md             # dataset, pré-processamento, modelo, artefato e treino
   airflow.md            # ambiente Airflow, DAG, persistência e handoff da etapa 4
+  monitoramento.md      # métricas, Prometheus, Grafana e handoff da etapa 5
+  etapa4-progresso.md   # registro do desenvolvimento da etapa 4
   contrato-api.md
   handoff-etapa-3.md
   latencia-inicial.md
   reports/              # gerado: model_report.md e metrics.json
   benchmarks/           # evidências de medição
   evidencias/etapa-3/   # evidências da execução da DAG
+  evidencias/etapa-4/   # evidências do monitoramento
 .github/
   workflows/ci.yml
   pull_request_template.md
@@ -350,13 +364,46 @@ Configuração, variáveis de ambiente, estrutura da DAG, persistência, valida�
 limitações: [docs/airflow.md](docs/airflow.md). Evidências da execução:
 [docs/evidencias/etapa-3](docs/evidencias/etapa-3/README.md).
 
+## Monitoramento com Prometheus e Grafana
+
+A API expõe em `/metrics` o total de requisições, o tempo de resposta e os erros. Um Docker
+Compose próprio sobe API, Prometheus e Grafana, com o dashboard já configurado. O modelo
+precisa existir em `models/` (ver [Treinar o modelo](#treinar-o-modelo)).
+
+```bash
+cp monitoring/.env.example monitoring/.env   # defina GRAFANA_ADMIN_PASSWORD no arquivo
+docker compose -f monitoring/docker-compose.yml up -d --build
+python scripts/gerar_trafego.py --segundos 60
+```
+
+| Serviço | Endereço |
+| --- | --- |
+| Dashboard no Grafana | <http://127.0.0.1:3000/d/laudos-api> (usuário `admin` e a senha definida no `.env`) |
+| Prometheus | <http://127.0.0.1:9090> |
+| Métricas da API | <http://127.0.0.1:8000/metrics> |
+
+São considerados **erros** apenas as respostas **5xx**. Respostas 4xx, como uma entrada
+inválida, são contadas à parte, pelo label `status` de `requisicoes_total`.
+
+Este Compose e o da raiz publicam a API na mesma porta (8000): rode um de cada vez ou altere
+`API_PORT` em `monitoring/.env`.
+
+```bash
+docker compose -f monitoring/docker-compose.yml down
+```
+
+Métricas, buckets, variáveis, problemas comuns, limitações e handoff:
+[docs/monitoramento.md](docs/monitoramento.md). Evidências:
+[docs/evidencias/etapa-4](docs/evidencias/etapa-4/README.md).
+
 ## Arquitetura proposta em AWS
 
 **Decisão:** API síncrona em containers no **Amazon ECS com AWS Fargate**,
 atrás de um **Application Load Balancer (ALB)**. A arquitetura abaixo é uma
 **proposta** para implantação futura; o projeto não provisiona recursos na nuvem.
-O que está efetivamente implementado é a API containerizada com o modelo local e o
-ambiente Airflow de treinamento, ambos executados em Docker.
+O que está efetivamente implementado é a API containerizada com o modelo local, o
+ambiente Airflow de treinamento e o monitoramento com Prometheus e Grafana, todos
+executados em Docker.
 
 Premissas: envio de um laudo por requisição, retorno imediato ao sistema chamador,
 modelo executável em CPU e tráfego ainda desconhecido. O volume, o orçamento e o SLO
@@ -453,7 +500,7 @@ disparo manual, com quatro jobs:
 | `Lint e testes` | Instala dependências, verifica compatibilidade, executa Ruff, formatação e pytest |
 | `Treinar modelo` | Executa `model.prepare_data` e `model.train_model` (com cache), valida o artefato real e publica o modelo e o relatório como artefatos do run |
 | `Airflow (imagem e DAG)` | Valida o Compose do Airflow, constrói a imagem e executa `tests/test_airflow_dag.py` dentro dela |
-| `Docker e medição da infraestrutura` | Depende dos dois anteriores: baixa o artefato do modelo, valida o Compose, constrói a imagem, inicia um container, executa o smoke test e mede a latência da infraestrutura |
+| `Docker e medição da infraestrutura` | Depende dos dois anteriores: baixa o artefato do modelo, valida os Composes da API e do monitoramento, constrói a imagem, inicia um container, executa o smoke test e mede a latência da infraestrutura |
 
 Cobertura, modelo e medições ficam nos artefatos do run. Não existe deploy no
 pipeline.
@@ -487,10 +534,11 @@ estabelecida na etapa 5 com o modelo real.
 
 ## Próximas etapas
 
-A etapa 4 instrumenta a API e cria um Compose próprio com API, Prometheus e Grafana. Como
-iniciar o Airflow, executar a DAG, localizar o modelo e disponibilizá-lo à API está no
-[handoff da etapa 4](docs/airflow.md#handoff-para-a-etapa-4). O handoff anterior
-(etapa 2 → 3) continua em [docs/handoff-etapa-3.md](docs/handoff-etapa-3.md).
+A etapa 5 otimiza a latência do modelo, compara os resultados e consolida a entrega. Como
+subir a stack, gerar requisições e o que precisa ser preservado nas métricas está no
+[handoff da etapa 5](docs/monitoramento.md#handoff-para-a-etapa-5). Os handoffs anteriores
+continuam em [docs/handoff-etapa-3.md](docs/handoff-etapa-3.md) (etapa 2 → 3) e em
+[docs/airflow.md](docs/airflow.md#handoff-para-a-etapa-4) (etapa 3 → 4).
 
 Referências de implementação:
 [FastAPI em containers](https://fastapi.tiangolo.com/deployment/docker/) e

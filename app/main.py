@@ -7,10 +7,12 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app import __version__
 from app.errors import ModelUnavailableError
+from app.metrics import medir_requisicao
 from app.predictor import Predictor, get_predictor, is_ready
 from app.schemas import (
     ErrorResponse,
@@ -55,6 +57,7 @@ def create_app() -> FastAPI:
         ),
         lifespan=lifespan,
     )
+    application.middleware("http")(medir_requisicao)
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -95,6 +98,10 @@ def create_app() -> FastAPI:
             status="ready", versao_modelo=getattr(predictor, "versao_modelo", None)
         )
         return JSONResponse(status_code=200, content=body.model_dump())
+
+    @application.get("/metrics", include_in_schema=False)
+    def metrics() -> Response:
+        return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
 
     @application.post(
         "/v1/predict",
