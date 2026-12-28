@@ -134,6 +134,10 @@ jobs:
           path: models
       - name: Conferir artefato
         run: test -f models/urgency_model.npz
+      - name: Validar Compose do monitoramento
+        env:
+          GRAFANA_ADMIN_PASSWORD: valor-so-para-validacao
+        run: docker compose -f monitoring/docker-compose.yml config --quiet
       - name: Validar Compose e construir imagem
         run: |
           docker compose config --quiet
