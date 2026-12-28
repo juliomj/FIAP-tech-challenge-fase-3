@@ -1,0 +1,88 @@
+Execução em 28/12/2026 12:07:34 -0300
+
+$ docker compose -f monitoring/docker-compose.yml ps
+SERVICE      STATUS                   PORTS
+api          Up 6 minutes (healthy)   127.0.0.1:8000->8000/tcp
+grafana      Up 6 minutes             127.0.0.1:3001->3000/tcp
+prometheus   Up 6 minutes             127.0.0.1:9090->9090/tcp
+
+$ curl http://127.0.0.1:8000/ready
+{"status":"ready","versao_modelo":"linear_svc_calibrated-3ad0da1e760c"}
+
+== Antes do tráfego
+PromQL> up{job="api"}
+   {'job': 'api'} = 1.0
+PromQL> sum by (status) (requisicoes_total{rota="/v1/predict"})
+   {'status': '200'} = 27.0
+   {'status': '422'} = 3.0
+PromQL> sum by (status) (erros_total{rota="/v1/predict"})
+   {'status': '500'} = 0.0
+   {'status': '503'} = 0.0
+
+== Tráfego normal
+$ python scripts/gerar_trafego.py --segundos 35
+status 200: 540 respostas
+status 422: 60 respostas
+PromQL> sum by (status) (requisicoes_total{rota="/v1/predict"})
+   {'status': '200'} = 567.0
+   {'status': '422'} = 63.0
+PromQL> sum by (status) (erros_total{rota="/v1/predict"})
+   {'status': '500'} = 0.0
+   {'status': '503'} = 0.0
+
+== Falha provocada: API sem o modelo
+$ MODELS_HOST_DIR=../docs docker compose -f monitoring/docker-compose.yml up -d api
+$ python scripts/gerar_trafego.py --segundos 15
+status 422: 25 respostas
+status 503: 231 respostas
+PromQL> sum by (status) (requisicoes_total{rota="/v1/predict"})
+   {'status': '422'} = 25.0
+   {'status': '503'} = 231.0
+PromQL> sum by (status) (erros_total{rota="/v1/predict"})
+   {'status': '500'} = 0.0
+   {'status': '503'} = 231.0
+
+== Recuperação
+$ docker compose -f monitoring/docker-compose.yml up -d api
+{"status":"ready","versao_modelo":"linear_svc_calibrated-3ad0da1e760c"}
+$ python scripts/gerar_trafego.py --segundos 25
+status 200: 382 respostas
+status 422: 42 respostas
+PromQL> sum by (status) (requisicoes_total{rota="/v1/predict"})
+   {'status': '200'} = 382.0
+   {'status': '422'} = 42.0
+PromQL> sum by (status) (erros_total{rota="/v1/predict"})
+   {'status': '500'} = 0.0
+   {'status': '503'} = 0.0
+
+$ curl http://127.0.0.1:8000/metrics   (trecho de /v1/predict)
+# HELP requisicoes_total Requisições recebidas pela API.
+# TYPE requisicoes_total counter
+requisicoes_total{metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicoes_total{metodo="POST",rota="/v1/predict",status="422"} 42.0
+# HELP erros_total Requisições respondidas com status 5xx.
+# TYPE erros_total counter
+erros_total{metodo="POST",rota="/v1/predict",status="500"} 0.0
+erros_total{metodo="POST",rota="/v1/predict",status="503"} 0.0
+# HELP requisicao_duracao_segundos Tempo de resposta das requisições, em segundos.
+# TYPE requisicao_duracao_segundos histogram
+requisicao_duracao_segundos_bucket{le="0.0005",metodo="POST",rota="/v1/predict",status="200"} 0.0
+requisicao_duracao_segundos_bucket{le="0.001",metodo="POST",rota="/v1/predict",status="200"} 0.0
+requisicao_duracao_segundos_bucket{le="0.002",metodo="POST",rota="/v1/predict",status="200"} 51.0
+requisicao_duracao_segundos_bucket{le="0.003",metodo="POST",rota="/v1/predict",status="200"} 161.0
+requisicao_duracao_segundos_bucket{le="0.005",metodo="POST",rota="/v1/predict",status="200"} 379.0
+requisicao_duracao_segundos_bucket{le="0.0075",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="0.01",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="0.015",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="0.02",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="0.03",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="0.05",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="0.075",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="0.1",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="0.15",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="0.25",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="0.5",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="1.0",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_bucket{le="+Inf",metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_count{metodo="POST",rota="/v1/predict",status="200"} 382.0
+requisicao_duracao_segundos_sum{metodo="POST",rota="/v1/predict",status="200"} 1.158778114040615
